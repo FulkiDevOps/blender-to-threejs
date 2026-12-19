@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Animated model in Three.js</title>
+<style>
+  body { margin: 0; background: #10151c; overflow: hidden; font: 15px system-ui, sans-serif; }
+  canvas { display: block; }
+  button, p { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); }
+  button { padding: 10px 22px; border: 0; border-radius: 8px; background: #1f6feb; color: #fff; font: inherit; cursor: pointer; }
+  p { bottom: 64px; color: #e8eef5; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.183.2/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.183.2/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<p id="msg" role="status"></p>
+<button id="play">Pause</button>
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+document.body.append(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color("#10151c");
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment()).texture;
+const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 50);
+camera.position.set(1.3, 1.1, 1.9);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 0.45, 0);
+controls.update();
+
+const button = document.getElementById("play");
+const draw = () => renderer.render(scene, camera);
+let mixer;
+let last = 0;
+
+function tick(now) {
+  mixer.update(Math.min((now - last) / 1000, 0.1)); // no jump after changing tabs
+  last = now;
+  draw();
+}
+
+// The loop runs only while the animation plays
+function setPlaying(on) {
+  last = performance.now();
+  renderer.setAnimationLoop(on ? tick : null);
+  button.textContent = on ? "Pause" : "Play";
+  button.dataset.on = on ? "1" : "";
+}
+
+function resize() {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+  draw();
+}
+
+controls.addEventListener("change", draw);
+addEventListener("resize", resize);
+resize();
+
+try {
+  const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync("model.glb");
+  scene.add(gltf.scene);
+  mixer = new THREE.AnimationMixer(gltf.scene);
+  for (const clip of gltf.animations) mixer.clipAction(clip).play();
+  mixer.update(0);
+  button.onclick = () => setPlaying(!button.dataset.on);
+  // Respect people who ask their system for less movement
+  setPlaying(!matchMedia("(prefers-reduced-motion: reduce)").matches);
+  draw();
+} catch {
+  document.getElementById("msg").textContent = "model.glb could not be loaded. Open this page from a local server.";
+  button.hidden = true;
+}
+</script>
+</body>
+</html>
